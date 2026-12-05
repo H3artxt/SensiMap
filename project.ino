@@ -8,11 +8,9 @@ DFRobotDFPlayerMini player;
 Ultrasonic ultrasonic(11, 12); // TRIG = 11, ECHO = 12
 
 // Botões
-const int BTN1 = 13;       // áudio 2, fio amarelo
-const int BTN2 = 4;        // áudio 3 , fio branco
-const int BTN_IDIOMA = 5;  // troca de idioma, fio roxo
-const int pinoFone = 6
-const int pinoFone_2 = 7
+const int BTN1 = 6;       // áudio 2
+const int BTN2 = 4;        // áudio 3
+const int BTN_IDIOMA = 5;  // troca de idioma
 
 // Arquivos dentro de cada pasta de idioma
 const int ARQ_APROXIMACAO = 1;
@@ -29,6 +27,10 @@ const int DIST_PARAR = DIST_ATIVAR + 10;   // cm: acima disso a pessoa "se afast
 const unsigned long TEMPO_PARAR = 500;     // ms longe antes de parar o áudio 1
 const unsigned long TEMPO_AUSENTE = 2000;  // ms longe antes de rearmar o sensor
 
+//Alerta de possivel merda
+const unsigned long DEBOUNCE = 200;
+unsigned long ultimoBotao = 0;
+
 bool pessoaPerto = false;      // trava: impede repetir o áudio 1
 bool audio1Tocando = false;    // true só antes de qualquer botão ser apertado
 
@@ -36,6 +38,28 @@ unsigned long ultimaLeitura = 0;
 unsigned long ultimaPresenca = 0;
 
 bool ant1 = HIGH, ant2 = HIGH, antIdioma = HIGH;
+
+// Nome do idioma para mostrar no Serial
+const char* nomeIdioma(int pasta) {
+  switch (pasta) {
+    case 1: return "Portugues";
+    case 2: return "Ingles";
+    case 3: return "Espanhol";
+    default: return "?";
+  }
+}
+
+// Toca o áudio e mostra no Serial qual pasta e arquivo estão tocando
+void tocar(int pasta, int arquivo) {
+  Serial.print("Tocando: pasta 0");
+  Serial.print(pasta);
+  Serial.print(" (");
+  Serial.print(nomeIdioma(pasta));
+  Serial.print("), arquivo 00");
+  Serial.print(arquivo);
+  Serial.println(".mp3");
+  player.playFolder(pasta, arquivo);
+}
 
 void setup() {
   Serial.begin(9600);
@@ -51,14 +75,15 @@ void setup() {
     while (true);
   }
 
-  player.volume(30); // 0 a 30
+  player.volume(18); // 0 a 30
   Serial.println("Pronto!");
 }
 
 // Retorna true só no instante do clique
 bool clicou(int pino, bool &anterior) {
   bool atual = digitalRead(pino);
-  bool evento = (anterior == HIGH && atual == LOW);
+  bool evento = (anterior == HIGH && atual == LOW && millis() - ultimoBotao > DEBOUNCE);
+  if (evento) ultimoBotao = millis();
   anterior = atual;
   return evento;
 }
@@ -79,7 +104,7 @@ void loop() {
       pessoaPerto = true;
       audio1Tocando = true;
       Serial.println("Pessoa detectada: audio 1");
-      player.playFolder(idioma, ARQ_APROXIMACAO);
+      tocar(idioma, ARQ_APROXIMACAO);
     }
 
     // Pessoa se afastou e nenhum botão foi apertado: para o áudio 1
@@ -89,25 +114,26 @@ void loop() {
       Serial.println("Pessoa se afastou: audio 1 parado");
     }
 
-    // Rearma o sensor depois de 2 s longe
+    // Rearma o sensor depois de 2 s longe e volta para o português
     if (pessoaPerto && millis() - ultimaPresenca > TEMPO_AUSENTE) {
       pessoaPerto = false;
-      Serial.println("Sensor rearmado");
+      idioma = 1;   // volta para o português para a próxima pessoa
+      Serial.println("Sensor rearmado, idioma: portugues");
     }
-  }
+  } // <-- fim do bloco do sensor (esta chave estava faltando)
 
-  // ---------- BOTÕES ----------
+  // ---------- BOTÕES (checados o tempo todo) ----------
   if (clicou(BTN1, ant1)) {
     audio1Tocando = false;
     Serial.println("Botao 1: audio 2");
-    player.playFolder(idioma, ARQ_BOTAO1);
+    tocar(idioma, ARQ_BOTAO1);
     delay(50);
   }
 
   if (clicou(BTN2, ant2)) {
     audio1Tocando = false;
     Serial.println("Botao 2: audio 3");
-    player.playFolder(idioma, ARQ_BOTAO2);
+    tocar(idioma, ARQ_BOTAO2);
     delay(50);
   }
 
@@ -117,7 +143,7 @@ void loop() {
     if (idioma > NUM_IDIOMAS) idioma = 1;
     Serial.print("Idioma: ");
     Serial.println(idioma);
-    player.playFolder(idioma, ARQ_IDIOMA);
+    tocar(idioma, ARQ_IDIOMA);
     delay(50);
   }
 }
